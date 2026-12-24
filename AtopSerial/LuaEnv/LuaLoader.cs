@@ -28,6 +28,8 @@ namespace AtopSerial.LuaEnv
             lua.DoString("apiQuickSendList = CS.AtopSerial.LuaEnv.LuaApis.QuickSendList");
             //输入框
             lua.DoString("apiInputBox = CS.AtopSerial.LuaEnv.LuaApis.InputBox");
+            //弹窗提示
+            lua.DoString("apiMessageBox = CS.AtopSerial.LuaEnv.LuaApis.MessageBox");
             //单条曲线添加
             lua.DoString("apiPlotAddPoint = CS.AtopSerial.LuaEnv.LuaApis.luaPlotAddPoint");
             //多条曲线添加
@@ -38,6 +40,8 @@ namespace AtopSerial.LuaEnv
             lua.DoString("apiPlotClear = CS.AtopSerial.LuaEnv.LuaApis.luaPlotClear");
             //曲线初始化
             lua.DoString("apiPlotInit = CS.AtopSerial.LuaEnv.LuaApis.luaPlotInit");
+            //抓图工具曲线记录
+            lua.DoString("apiGraphToolRecord = CS.AtopSerial.LuaEnv.LuaApis.luaGraphToolRecord");
             //抓图参数
             lua.DoString("apiGraphSnatchPara = CS.AtopSerial.LuaEnv.LuaApis.luaGraphSnatchPara");
             //抓图通道参数

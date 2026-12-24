@@ -443,6 +443,8 @@
     <Resource Include="DefaultFiles\user_script\user_script_run\VoltronicGraph.lua" />
     <Resource Include="DefaultFiles\user_script\user_script_send_convert\VoltronicCRC.lua" />
     <Resource Include="DefaultFiles\user_script\user_script_run\SimulateBMS.lua" />
+    <Resource Include="DefaultFiles\user_script\user_script_send_convert\ATCommandAddCR.lua" />
+    <Resource Include="DefaultFiles\user_script\user_script_run\MessageBoxDemo.lua" />
     <None Include="packages.config" />
     <None Include="Properties\Settings.settings">
       <Generator>PublicSettingsSingleFileGenerator</Generator>

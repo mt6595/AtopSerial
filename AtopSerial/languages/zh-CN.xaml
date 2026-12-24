@@ -148,6 +148,7 @@
     <system:String x:Key="GraphTheme">切换主题</system:String>
     <system:String x:Key="GraphDataExport">导出数据</system:String>
     <system:String x:Key="GraphDataImport">导入数据</system:String>
+    <system:String x:Key="GraphImportConfigConfirm">检测到该 CSV 包含抓图工具配置，是否导入？</system:String>
     <system:String x:Key="ShowSymbol">替换不可见字符</system:String>
     <system:String x:Key="ShowSymbolTooltip">仅支持UTF8</system:String>
     <system:String x:Key="AutoViewSw">自动切换视图</system:String>

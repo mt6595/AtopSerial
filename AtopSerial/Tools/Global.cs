@@ -283,6 +283,7 @@ namespace AtopSerial.Tools
                     CreateFile("DefaultFiles/user_script/user_script_run/TimerDemo.lua", ProfilePath + "user_script/user_script_run/TimerDemo.lua");
                     CreateFile("DefaultFiles/user_script/user_script_run/VoltronicGraph.lua", ProfilePath + "user_script/user_script_run/VoltronicGraph.lua");
                     CreateFile("DefaultFiles/user_script/user_script_run/SimulateBMS.lua", ProfilePath + "user_script/user_script_run/SimulateBMS.lua");
+                    CreateFile("DefaultFiles/user_script/user_script_run/MessageBoxDemo.lua", ProfilePath + "user_script/user_script_run/MessageBoxDemo.lua");
                 }
 
                 if (!Directory.Exists(ProfilePath + "user_script/user_script_run/requires"))
@@ -297,6 +298,7 @@ namespace AtopSerial.Tools
                     CreateFile("DefaultFiles/user_script/user_script_send_convert/CheckSum.lua", ProfilePath + "user_script/user_script_send_convert/CheckSum.lua");
                     CreateFile("DefaultFiles/user_script/user_script_send_convert/HexConversions.lua", ProfilePath + "user_script/user_script_send_convert/HexConversions.lua");
                     CreateFile("DefaultFiles/user_script/user_script_send_convert/AddCR.lua", ProfilePath + "user_script/user_script_send_convert/AddCR.lua");
+                    CreateFile("DefaultFiles/user_script/user_script_send_convert/ATCommandAddCR.lua", ProfilePath + "user_script/user_script_send_convert/ATCommandAddCR.lua");
                     CreateFile("DefaultFiles/user_script/user_script_send_convert/VoltronicCRC.lua", ProfilePath + "user_script/user_script_send_convert/VoltronicCRC.lua");
                     CreateFile("DefaultFiles/user_script/user_script_send_convert/ParsingEscapeChar.lua", ProfilePath + "user_script/user_script_send_convert/ParsingEscapeChar.lua");
                     CreateFile("DefaultFiles/user_script/user_script_send_convert/default.lua", ProfilePath + "user_script/user_script_send_convert/default.lua");

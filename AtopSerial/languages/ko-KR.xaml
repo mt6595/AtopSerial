@@ -148,6 +148,7 @@
     <system:String x:Key="GraphTheme">테마 전환</system:String>
     <system:String x:Key="GraphDataExport">데이터 내보내기</system:String>
     <system:String x:Key="GraphDataImport">데이터 가져오기</system:String>
+    <system:String x:Key="GraphImportConfigConfirm">이 CSV에 그래프 도구 설정이 포함되어 있습니다. 가져오시겠습니까? </system:String>
     <system:String x:Key="ShowSymbol">비가시 문자 치환</system:String>
     <system:String x:Key="ShowSymbolTooltip">UTF8만 지원</system:String>
     <system:String x:Key="AutoViewSw">뷰 자동 전환</system:String>

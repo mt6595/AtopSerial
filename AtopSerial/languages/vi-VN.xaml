@@ -148,6 +148,7 @@
     <system:String x:Key="GraphTheme">Đổi chủ đề</system:String>
     <system:String x:Key="GraphDataExport">Xuất dữ liệu</system:String>
     <system:String x:Key="GraphDataImport">Nhập dữ liệu</system:String>
+    <system:String x:Key="GraphImportConfigConfirm">CSV này chứa cấu hình công cụ đồ thị. Nhập không? </system:String>
     <system:String x:Key="ShowSymbol">Thay thế ký tự ẩn</system:String>
     <system:String x:Key="ShowSymbolTooltip">Chỉ hỗ trợ UTF8</system:String>
     <system:String x:Key="AutoViewSw">Tự động chuyển khung nhìn</system:String>

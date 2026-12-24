@@ -148,6 +148,7 @@
     <system:String x:Key="GraphTheme">สลับธีม</system:String>
     <system:String x:Key="GraphDataExport">ส่งออกข้อมูล</system:String>
     <system:String x:Key="GraphDataImport">นำเข้าข้อมูล</system:String>
+    <system:String x:Key="GraphImportConfigConfirm">CSV นี้มีการตั้งค่าเครื่องมือกราฟ นำเข้าหรือไม่? </system:String>
     <system:String x:Key="ShowSymbol">แทนที่อักขระที่มองไม่เห็น</system:String>
     <system:String x:Key="ShowSymbolTooltip">รองรับเฉพาะ UTF8</system:String>
     <system:String x:Key="AutoViewSw">สลับมุมมองอัตโนมัติ</system:String>

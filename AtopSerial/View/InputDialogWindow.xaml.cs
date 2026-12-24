@@ -20,9 +20,14 @@ namespace AtopSerial
     {
         private const int WM_NCLBUTTONDBLCLK = 0xA3;
 
+        /// <summary>
+        /// 按钮布局：Auto=保持旧逻辑（无标题单按钮、有标题双按钮）；Ok=仅确定；OkCancel=确定/取消
+        /// </summary>
+        public enum DialogButtons { Auto, Ok, OkCancel }
+
         public string Value { get; set; }
 
-        public InputDialogWindow(string prompt, string defaultInput = null, string title = null)
+        public InputDialogWindow(string prompt, string defaultInput = null, string title = null, DialogButtons buttons = DialogButtons.Auto)
         {
             InitializeComponent();
             this.DataContext = this;
@@ -34,8 +39,9 @@ namespace AtopSerial
                 InputText.Visibility = Visibility.Visible;
             }
             this.Title = title ?? TryFindResource("InputDialogTitle") as string ?? "?!";
-            SingleButton.Visibility = title == null ? Visibility.Visible : Visibility.Collapsed;
-            TwoButtons.Visibility = title != null ? Visibility.Visible : Visibility.Collapsed;
+            bool twoButtons = buttons == DialogButtons.OkCancel || (buttons == DialogButtons.Auto && title != null);
+            SingleButton.Visibility = twoButtons ? Visibility.Collapsed : Visibility.Visible;
+            TwoButtons.Visibility = twoButtons ? Visibility.Visible : Visibility.Collapsed;
             PromptLabel.Text = prompt;
         }
 

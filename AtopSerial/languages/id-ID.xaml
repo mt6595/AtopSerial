@@ -148,6 +148,7 @@
     <system:String x:Key="GraphTheme">Ganti tema</system:String>
     <system:String x:Key="GraphDataExport">Ekspor data</system:String>
     <system:String x:Key="GraphDataImport">Impor data</system:String>
+    <system:String x:Key="GraphImportConfigConfirm">CSV ini berisi konfigurasi alat grafik. Impor? </system:String>
     <system:String x:Key="ShowSymbol">Ganti karakter tak terlihat</system:String>
     <system:String x:Key="ShowSymbolTooltip">Hanya mendukung UTF8</system:String>
     <system:String x:Key="AutoViewSw">Ganti tampilan otomatis</system:String>

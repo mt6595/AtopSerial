@@ -148,6 +148,7 @@
     <system:String x:Key="GraphTheme">テーマ切替</system:String>
     <system:String x:Key="GraphDataExport">データをエクスポート</system:String>
     <system:String x:Key="GraphDataImport">データをインポート</system:String>
+    <system:String x:Key="GraphImportConfigConfirm">このCSVにはグラフツール設定が含まれています。インポートしますか？</system:String>
     <system:String x:Key="ShowSymbol">非表示文字を置換</system:String>
     <system:String x:Key="ShowSymbolTooltip">UTF8のみ対応</system:String>
     <system:String x:Key="AutoViewSw">ビュー自動切替</system:String>

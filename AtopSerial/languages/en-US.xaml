@@ -148,6 +148,7 @@
     <system:String x:Key="GraphTheme">Next Theme</system:String>
     <system:String x:Key="GraphDataExport">Export Graph Data</system:String>
     <system:String x:Key="GraphDataImport">Import Graph Data</system:String>
+    <system:String x:Key="GraphImportConfigConfirm">This CSV contains graph tool settings. Import them? </system:String>
     <system:String x:Key="ShowSymbol">Replace invisible characters</system:String>
     <system:String x:Key="ShowSymbolTooltip">Only support UTF8</system:String>
     <system:String x:Key="AutoViewSw">Auto switch view</system:String>

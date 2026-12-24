@@ -148,6 +148,7 @@
     <system:String x:Key="GraphTheme">Alternar tema</system:String>
     <system:String x:Key="GraphDataExport">Exportar dados</system:String>
     <system:String x:Key="GraphDataImport">Importar dados</system:String>
+    <system:String x:Key="GraphImportConfigConfirm">Este CSV contém configuração da ferramenta de gráficos. Importar? </system:String>
     <system:String x:Key="ShowSymbol">Substituir caracteres invisíveis</system:String>
     <system:String x:Key="ShowSymbolTooltip">Suporta apenas UTF8</system:String>
     <system:String x:Key="AutoViewSw">Alternância automática de visualização</system:String>

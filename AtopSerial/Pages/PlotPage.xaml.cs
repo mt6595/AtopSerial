@@ -99,6 +99,7 @@ namespace AtopSerial.Pages
             LuaEnv.LuaApis.EnvluaPlotConfig += (sender, e) => luaPlotConfig(e.Parameters);
             LuaEnv.LuaApis.EnvluaPlotClear += luaPlotClear;
             LuaEnv.LuaApis.EnvluaPlotInit += luaPlotInit;
+            LuaEnv.LuaApis.EnvluaGraphToolRecord += luaGraphToolRecord;
         }
 
         public void PoltSettingParameterSyn()
@@ -276,6 +277,122 @@ namespace AtopSerial.Pages
             PlotRender.Set();
         }
 
+        /// <summary>
+        /// CSV 第一行的抓图工具配置标记（以 # 开头，旧版 CSV 无此行，导入时据此识别）
+        /// </summary>
+        private const string GraphToolConfigMark = "#AtopSerialGraphTool";
+
+        private class GraphToolCsvConfig
+        {
+            public int sampleLen { get; set; }
+            public int sampleInterval { get; set; }
+            public int triggerPara { get; set; }
+            public int triggerLag { get; set; }
+            public int? sampleMode { get; set; }   // 可空：旧版配置行无此字段时不覆盖当前值
+            public List<GraphToolCsvChannel> channels { get; set; } = new List<GraphToolCsvChannel>();
+        }
+
+        private class GraphToolCsvChannel
+        {
+            public int channel { get; set; }
+            public bool show { get; set; }
+            public string description { get; set; }
+            public string dataSour { get; set; }
+            public int type { get; set; }
+            public string scaleY { get; set; }
+            public string offset { get; set; }
+        }
+
+        /// <summary>
+        /// 抓取 GraphTool 标签页的实时控件内容，生成 CSV 第一行配置行
+        /// </summary>
+        private static string BuildGraphToolConfigLine()
+        {
+            var cfg = new GraphToolCsvConfig
+            {
+                sampleLen = AtopSerial.MainWindow.toGraphTool.graphToolSampleLen,
+                sampleInterval = AtopSerial.MainWindow.toGraphTool.graphToolSampleInterval,
+                triggerPara = AtopSerial.MainWindow.toGraphTool.graphToolTriggerPara,
+                triggerLag = AtopSerial.MainWindow.toGraphTool.graphToolTriggerLag,
+                sampleMode = AtopSerial.MainWindow.toGraphTool.graphToolSampleMode,
+            };
+            foreach (var item in Tools.Global.setting.toSnatchGraphItemsSave)
+            {
+                cfg.channels.Add(new GraphToolCsvChannel
+                {
+                    channel = item.channel,
+                    show = item.show,
+                    description = item.description,
+                    dataSour = item.dataSour,
+                    type = item.type,
+                    scaleY = item.scaleY,
+                    offset = item.offset,
+                });
+            }
+            return GraphToolConfigMark + "," + JsonConvert.SerializeObject(cfg);
+        }
+
+        /// <summary>
+        /// 导入时识别并还原第一行的抓图工具配置；无配置行（旧版 CSV）则原样跳过。
+        /// 控件值在 UI 线程写回，绑定自动刷新界面，channel 行 setter 触发既有持久化。
+        /// </summary>
+        private void TryApplyGraphToolConfigLine(TextFieldParser csvParser)
+        {
+            try
+            {
+                if (csvParser.EndOfData)
+                    return;
+                // 预读标记全长度，只有确认是配置行才消费，避免误吞以 # 开头的旧版标签行
+                // 注意：TextFieldParser.PeekChars 返回 string（不足长度时返回剩余部分）
+                string peeked = csvParser.PeekChars(GraphToolConfigMark.Length);
+                if (peeked != GraphToolConfigMark)
+                    return;
+                string line = csvParser.ReadLine();
+                if (string.IsNullOrEmpty(line))
+                    return;
+                string json = line.Substring(GraphToolConfigMark.Length).TrimStart(',');
+                var cfg = JsonConvert.DeserializeObject<GraphToolCsvConfig>(json);
+                if (cfg == null)
+                    return;
+                // 配置行有效：弹窗询问是否导入配置，否则仅导入曲线数据（配置行已被消费，不会误当标签）
+                bool importConfig = Dispatcher.Invoke(() =>
+                    Tools.InputDialog.OpenMessage(
+                        TryFindResource("GraphImportConfigConfirm") as string ?? "?!" + "\r\r",
+                        null, true));
+                if (!importConfig)
+                    return;
+                AtopSerial.MainWindow.toGraphTool.graphToolSampleLen = cfg.sampleLen;
+                AtopSerial.MainWindow.toGraphTool.graphToolSampleInterval = cfg.sampleInterval;
+                AtopSerial.MainWindow.toGraphTool.graphToolTriggerPara = cfg.triggerPara;
+                AtopSerial.MainWindow.toGraphTool.graphToolTriggerLag = cfg.triggerLag;
+                // 采样模式下拉共 4 项（0~3）；旧版配置行无此字段（null）时不改动，越界值回退 0
+                if (cfg.sampleMode.HasValue)
+                    AtopSerial.MainWindow.toGraphTool.graphToolSampleMode =
+                        (cfg.sampleMode.Value >= 0 && cfg.sampleMode.Value <= 3) ? cfg.sampleMode.Value : 0;
+                if (cfg.channels == null)
+                    return;
+                var items = Tools.Global.setting.toSnatchGraphItemsSave;
+                foreach (var ch in cfg.channels)
+                {
+                    var target = items.FirstOrDefault(i => i.channel == ch.channel);
+                    if (target == null)
+                        continue;
+
+                    target.channel = ch.channel;
+                    target.show = ch.show;
+                    target.description = ch.description ?? "";
+                    target.dataSour = ch.dataSour ?? "";
+                    target.type = (ch.type >= 0 && ch.type <= 6) ? ch.type : 0;
+                    target.scaleY = ch.scaleY ?? "";
+                    target.offset = ch.offset ?? "";
+                }
+            }
+            catch
+            {
+                // 配置行损坏时忽略，继续按纯数据 CSV 导入
+            }
+        }
+
         public void GraphDataExport(object sender, EventArgs e)
         {
             System.Windows.Forms.SaveFileDialog saveFileDialog = new System.Windows.Forms.SaveFileDialog();
@@ -288,40 +405,46 @@ namespace AtopSerial.Pages
                 {
                     try
                     {
-                        string filePath = saveFileDialog.FileName;
-                        using (StreamWriter writer = new StreamWriter(filePath))
+                        Dispatcher.Invoke(() =>
                         {
-                            // 写入标题行
-                            StringBuilder headerBuilder = new StringBuilder();
-                            for (int Index = 0; Index < MaxTable; Index++)
+                            string filePath = saveFileDialog.FileName;
+                            using (StreamWriter writer = new StreamWriter(filePath))
                             {
-                                if (SignlGriph[Index].IsVisible == true)
+                                // 第一行：抓图工具配置（GraphTool 标签页实时内容）
+                                writer.WriteLine(BuildGraphToolConfigLine());
+                                // 写入标题行
+                                StringBuilder headerBuilder = new StringBuilder();
+                                for (int Index = 0; Index < MaxTable; Index++)
                                 {
-                                    headerBuilder.Append(SignlGriph[Index].Label + ",");
-                                }
-                            }
-                            writer.WriteLine(headerBuilder.ToString().TrimEnd(','));
-                            for (int jTemp = 0; jTemp < PlotDataYIndex.Max(); jTemp++)
-                            {
-                                StringBuilder lineBuilder = new StringBuilder();
-                                for (int iTemp = 0; iTemp < MaxTable; iTemp++)
-                                {
-                                    if (SignlGriph[iTemp].IsVisible == true)
+                                    if (SignlGriph[Index].IsVisible == true)
                                     {
-                                        if (jTemp < PlotDataYIndex[iTemp])
-                                            lineBuilder.Append(PlotDataY[iTemp][jTemp] + ",");
-                                        else
-                                            lineBuilder.Append(",");
+                                        headerBuilder.Append(SignlGriph[Index].Label + ",");
                                     }
                                 }
-                                writer.WriteLine(lineBuilder.ToString().TrimEnd(','));
+                                writer.WriteLine(headerBuilder.ToString().TrimEnd(','));
+                                for (int jTemp = 0; jTemp < PlotDataYIndex.Max(); jTemp++)
+                                {
+                                    StringBuilder lineBuilder = new StringBuilder();
+                                    for (int iTemp = 0; iTemp < MaxTable; iTemp++)
+                                    {
+                                        if (SignlGriph[iTemp].IsVisible == true)
+                                        {
+                                            if (jTemp < PlotDataYIndex[iTemp])
+                                                lineBuilder.Append(PlotDataY[iTemp][jTemp] + ",");
+                                            else
+                                                lineBuilder.Append(",");
+                                        }
+                                    }
+                                    writer.WriteLine(lineBuilder.ToString().TrimEnd(','));
+                                }
                             }
-                        }
+                        });
                     }
                     catch { }
                 }).Start();
             }
         }
+
         public void GraphDataImport(object sender, EventArgs e)
         {
             System.Windows.Forms.OpenFileDialog OpenFileDialog = new System.Windows.Forms.OpenFileDialog();
@@ -333,42 +456,67 @@ namespace AtopSerial.Pages
                     luaPlotInit();
                     try
                     {
-                        using (var Reader = new StreamReader(OpenFileDialog.FileName))
+                        Dispatcher.Invoke(() =>
                         {
-                            using (var csvParser = new TextFieldParser(Reader))
+                            using (var Reader = new StreamReader(OpenFileDialog.FileName))
                             {
-                                csvParser.TextFieldType = FieldType.Delimited;
-                                csvParser.SetDelimiters(",");
-
-                                string[] Fields = csvParser.ReadFields();
-                                for (int iTemp = 0; iTemp < Fields.Length && iTemp < MaxTable; iTemp++)
+                                using (var csvParser = new TextFieldParser(Reader))
                                 {
-                                    SignlGriph[iTemp].Label = Fields[iTemp];
-                                    SignlGriph[iTemp].IsVisible = IsVisible;
-                                }
+                                    csvParser.TextFieldType = FieldType.Delimited;
+                                    csvParser.SetDelimiters(",");
 
-                                while (!csvParser.EndOfData)
-                                {
-                                    Fields = csvParser.ReadFields();
-                                    for (int iTemp = 0; iTemp < Fields.Length && iTemp < MaxTable; iTemp++)
+                                    // 第一行若是抓图工具配置（# 开头），先还原 GraphTool 控件内容
+                                    TryApplyGraphToolConfigLine(csvParser);
+
+                                    string[] Fields = csvParser.ReadFields();
+                                    if (Fields != null && !csvParser.EndOfData)
                                     {
-                                        float plotDouble;
-                                        if (float.TryParse(Fields[iTemp], out plotDouble))
-                                            luaPlotAddPoint(iTemp, plotDouble);
+                                        var items = Tools.Global.setting.toSnatchGraphItemsSave;
+                                        for (int iTemp = 0; iTemp < MaxTable; iTemp++)
+                                        {
+                                            if(iTemp < Fields.Length)
+                                            {
+                                                SignlGriph[iTemp].Label = Fields[iTemp];
+                                                SignlGriph[iTemp].IsVisible = IsVisible;
+                                            }
+                                            else
+                                            {
+                                                SignlGriph[iTemp].IsVisible = !IsVisible;
+                                            }
+
+                                            var target = items.FirstOrDefault(i => i.channel == iTemp + 1);
+                                            if (target == null)
+                                                continue;
+
+                                            target.show = SignlGriph[iTemp].IsVisible;
+                                            SignlGriph[iTemp].OffsetY = double.Parse(target.offset);
+                                            SignlGriph[iTemp].ScaleY = double.Parse(target.scaleY);
+                                        }
+
+                                        while (!csvParser.EndOfData)
+                                        {
+                                            Fields = csvParser.ReadFields();
+                                            for (int iTemp = 0; iTemp < Fields.Length && iTemp < MaxTable; iTemp++)
+                                            {
+                                                float plotDouble;
+                                                if (float.TryParse(Fields[iTemp], out plotDouble))
+                                                    luaPlotAddPoint(iTemp, plotDouble);
+                                            }
+                                        }
                                     }
                                 }
-                                Plot.Plot.AxisAuto();
                             }
-                        }
+                        });
                     }
                     catch (Exception err)
                     {
                         Tools.MessageBox.Show(err.Message);
                         return;
                     }
+                    Plot.Plot.AxisAuto();
+                    PlotRender.Set();
                 }).Start();
             }
-            PlotRender.Set();
         }
 
         private void Page_Loaded(object sender, RoutedEventArgs e)
@@ -378,7 +526,7 @@ namespace AtopSerial.Pages
         private void Plot_MouseMove(object sender, MouseEventArgs e)
         {
         }
-        
+
         private void Plot_Drop(object sender, DragEventArgs e)
         {
             new Thread(() =>
@@ -400,21 +548,43 @@ namespace AtopSerial.Pages
                                         csvParser.TextFieldType = FieldType.Delimited;
                                         csvParser.SetDelimiters(",");
 
-                                        string[] Fields = csvParser.ReadFields();
-                                        for (int iTemp = 0; iTemp < Fields.Length && iTemp < MaxTable; iTemp++)
-                                        {
-                                            SignlGriph[iTemp].Label = Fields[iTemp];
-                                            SignlGriph[iTemp].IsVisible = IsVisible;
-                                        }
+                                        // 第一行若是抓图工具配置（# 开头），先还原 GraphTool 控件内容
+                                        TryApplyGraphToolConfigLine(csvParser);
 
-                                        while (!csvParser.EndOfData)
+                                        string[] Fields = csvParser.ReadFields();
+                                        if(Fields != null && !csvParser.EndOfData)
                                         {
-                                            Fields = csvParser.ReadFields();
-                                            for (int iTemp = 0; iTemp < Fields.Length && iTemp < MaxTable; iTemp++)
+                                            var items = Tools.Global.setting.toSnatchGraphItemsSave;
+                                            for (int iTemp = 0; iTemp < MaxTable; iTemp++)
                                             {
-                                                float plotDouble;
-                                                if (float.TryParse(Fields[iTemp], out plotDouble))
-                                                    luaPlotAddPoint(iTemp, plotDouble);
+                                                if (iTemp < Fields.Length)
+                                                {
+                                                    SignlGriph[iTemp].Label = Fields[iTemp];
+                                                    SignlGriph[iTemp].IsVisible = IsVisible;
+                                                }
+                                                else
+                                                {
+                                                    SignlGriph[iTemp].IsVisible = !IsVisible;
+                                                }
+
+                                                var target = items.FirstOrDefault(i => i.channel == iTemp + 1);
+                                                if (target == null)
+                                                    continue;
+
+                                                target.show = SignlGriph[iTemp].IsVisible;
+                                                SignlGriph[iTemp].OffsetY = double.Parse(target.offset);
+                                                SignlGriph[iTemp].ScaleY = double.Parse(target.scaleY);
+                                            }
+
+                                            while (!csvParser.EndOfData)
+                                            {
+                                                Fields = csvParser.ReadFields();
+                                                for (int iTemp = 0; iTemp < Fields.Length && iTemp < MaxTable; iTemp++)
+                                                {
+                                                    float plotDouble;
+                                                    if (float.TryParse(Fields[iTemp], out plotDouble))
+                                                        luaPlotAddPoint(iTemp, plotDouble);
+                                                }
                                             }
                                         }
                                     }
@@ -524,7 +694,14 @@ namespace AtopSerial.Pages
                 Table.Get<string, string>("IsVisible", out KeyValue);
                 if(bool.TryParse(KeyValue, out bool IsVisible)) SignlGriph[GraphIndex].IsVisible = IsVisible;
                 Table.Get<string, string>("Label", out KeyValue);
-                if(KeyValue != null) SignlGriph[GraphIndex].Label = KeyValue.Substring(0, Math.Min(KeyValue.Length, 20));
+                if(KeyValue != null)
+                {
+                    SignlGriph[GraphIndex].Label = KeyValue.Substring(0, Math.Min(KeyValue.Length, 65));
+                    if (KeyValue.Length > 65)
+                    {
+                        SignlGriph[GraphIndex].Label += "...";
+                    }
+                }
                 Table.Get<string, string>("LineStyle", out KeyValue);
                 if(LineStyleTryParse(KeyValue, out LineStyle LineStyle)) SignlGriph[GraphIndex].LineStyle = LineStyle;
                 Table.Get<string, string>("Smooth", out KeyValue);
@@ -555,6 +732,7 @@ namespace AtopSerial.Pages
             }
             PlotRender.Set();
         }
+
         private void luaPlotAddPoint(int Index, double Point)
         {
             if(Index >= MaxTable) return;
@@ -581,6 +759,53 @@ namespace AtopSerial.Pages
                 Index++;
                 PlotRender.Set();
             }
+        }
+
+        private void luaGraphToolRecord()
+        {
+            new Thread(() =>
+            {
+                try
+                {
+                    string logDir = System.IO.Path.Combine(Tools.Global.ProfilePath, "user_script", "graph_script", "logs");
+                    System.IO.Directory.CreateDirectory(logDir);
+
+                    string fileName = DateTime.Now.ToString("yyMMddHHmmss") + ".csv";
+                    string graphToolRecordFile = System.IO.Path.Combine(logDir, fileName);
+
+                    using (StreamWriter writer = new StreamWriter(graphToolRecordFile, false, System.Text.Encoding.UTF8))
+                    {
+                        // 第一行：抓图工具配置（GraphTool 标签页实时内容）
+                        writer.WriteLine(BuildGraphToolConfigLine());
+                        // 写入标题行
+                        StringBuilder headerBuilder = new StringBuilder();
+                        for (int Index = 0; Index < MaxTable; Index++)
+                        {
+                            if (SignlGriph[Index].IsVisible == true)
+                            {
+                                headerBuilder.Append(SignlGriph[Index].Label + ",");
+                            }
+                        }
+                        writer.WriteLine(headerBuilder.ToString().TrimEnd(','));
+                        for (int jTemp = 0; jTemp < PlotDataYIndex.Max(); jTemp++)
+                        {
+                            StringBuilder lineBuilder = new StringBuilder();
+                            for (int iTemp = 0; iTemp < MaxTable; iTemp++)
+                            {
+                                if (SignlGriph[iTemp].IsVisible == true)
+                                {
+                                    if (jTemp < PlotDataYIndex[iTemp])
+                                        lineBuilder.Append(PlotDataY[iTemp][jTemp] + ",");
+                                    else
+                                        lineBuilder.Append(",");
+                                }
+                            }
+                            writer.WriteLine(lineBuilder.ToString().TrimEnd(','));
+                        }
+                    }
+                }
+                catch { }
+            }).Start();
         }
     }
 }

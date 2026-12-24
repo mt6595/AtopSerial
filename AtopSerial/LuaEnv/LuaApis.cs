@@ -79,6 +79,20 @@ namespace AtopSerial.LuaEnv
             return ret.Item1;
         }
 
+        /// <summary>
+        /// 弹窗提示（主题化窗口，与 apiInputBox 同一套样式）
+        /// </summary>
+        /// <param name="content">弹窗内容</param>
+        /// <param name="title">标题（可选，默认语言资源"提示"）</param>
+        /// <param name="confirm">false=通知框（仅确定，恒返回 true）；true=确认框（确定/取消，返回用户选择）</param>
+        /// <returns>确认框返回用户是否点了确定；通知框恒为 true</returns>
+        public static bool MessageBox(string content, string title = null, bool confirm = false)
+        {
+            return App.Current.Dispatcher.Invoke(() => {
+                return Tools.InputDialog.OpenMessage("\r\n" + content + "\r\n", title, confirm);
+            });
+        }
+
         public static event EventHandler<Model.luaPlotAddPoint> EnvluaPlotAddPoint;
         /// <summary>
         /// 曲线添加
@@ -124,6 +138,16 @@ namespace AtopSerial.LuaEnv
         public static void luaPlotInit()
         {
             EnvluaPlotInit?.Invoke();
+        }
+
+        public delegate void delegateLuaGraphToolRecord();
+        public static event delegateLuaGraphToolRecord EnvluaGraphToolRecord;
+        /// <summary>
+        /// 曲线初始化
+        /// </summary>
+        public static void luaGraphToolRecord()
+        {
+            EnvluaGraphToolRecord?.Invoke();
         }
 
         public delegate XLua.LuaTable delegateLuaDataMonitorPara();

@@ -1718,40 +1718,44 @@ namespace AtopSerial
         StreamWriter dataMonitorRecordWriter;
         private void luaDataMonitorRecord(XLua.LuaTable Record)
         {
-            string DataMonitorRecordFile;
             DoInvoke(() =>
             {
                 try
                 {
-                    if (LuaDataMonitorWork == LuaScriptWorkState.ScriptRun)
+                    if (LuaDataMonitorWork != LuaScriptWorkState.ScriptRun)
+                        return; 
+                    
+                    if (dataMonitorRecordWriter == null)
                     {
-                        if (dataMonitorRecordWriter == null)
-                        {
-                            DataMonitorRecordFile = Tools.Global.ProfilePath + @"\user_script\monitor_script\logs\" + DateTime.Now.ToString("yyMMddHHmmss") + ".csv";
-                            if (!File.Exists(DataMonitorRecordFile))
-                            {
-                                File.Create(DataMonitorRecordFile).Close();
-                            }
-                            dataMonitorRecordWriter = new StreamWriter(DataMonitorRecordFile);
+                        string logDir = System.IO.Path.Combine(Tools.Global.ProfilePath, "user_script", "monitor_script", "logs");
+                        System.IO.Directory.CreateDirectory(logDir);
 
-                            StringBuilder headerBuilder = new StringBuilder();
-                            headerBuilder.Append("Time,");
-                            foreach (var iTemp in toMonitorItems)
-                            {
-                                headerBuilder.Append(iTemp.description + ",");
-                            }
-                            dataMonitorRecordWriter.WriteLine(headerBuilder.ToString().TrimEnd(','));
-                        }
-                        if (dataMonitorRecordWriter != null)
+                        string fileName = DateTime.Now.ToString("yyMMddHHmmss") + ".csv";
+                        string dataMonitorRecordFile = System.IO.Path.Combine(logDir, fileName);
+
+                        // 直接构造 StreamWriter，自动新建，不再单独 File.Create
+                        dataMonitorRecordWriter = new StreamWriter(dataMonitorRecordFile, append: false, System.Text.Encoding.UTF8);
+
+                        StringBuilder headerBuilder = new StringBuilder();
+                        headerBuilder.Append("Time");
+                        foreach (var item in toMonitorItems)
                         {
-                            StringBuilder rowBuilder = new StringBuilder();
-                            rowBuilder.Append(DateTime.Now.ToString("yy-MM-dd HH:mm:ss") + ",");
-                            Record.ForEach<int, String>((Key, RecordData) =>
-                            {
-                                rowBuilder.Append(RecordData + ",");
-                            });
-                            dataMonitorRecordWriter.WriteLine(rowBuilder.ToString().TrimEnd(','));
+                            headerBuilder.Append(",");
+                            headerBuilder.Append(item.description);
                         }
+                        dataMonitorRecordWriter.WriteLine(headerBuilder.ToString());
+                        dataMonitorRecordWriter.Flush();
+                    }
+
+                    if (dataMonitorRecordWriter != null)
+                    {
+                        StringBuilder rowBuilder = new StringBuilder();
+                        rowBuilder.Append(DateTime.Now.ToString("yy-MM-dd HH:mm:ss") + ",");
+                        Record.ForEach<int, String>((Key, RecordData) =>
+                        {
+                            rowBuilder.Append(RecordData + ",");
+                        });
+                        dataMonitorRecordWriter.WriteLine(rowBuilder.ToString().TrimEnd(','));
                     }
                 }
                 catch { }

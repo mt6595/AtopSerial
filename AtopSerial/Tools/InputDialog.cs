@@ -16,6 +16,21 @@ namespace AtopSerial.Tools
             bool ret = dialog.ShowDialog() ?? false;
             return Tuple.Create(ret, dialog.Value);
         }
+
+        /// <summary>
+        /// 主题化消息弹窗（复用输入框窗口的样式与主题，随主题切换）
+        /// </summary>
+        /// <param name="content">弹窗内容</param>
+        /// <param name="title">标题（可选，默认语言资源"提示"）</param>
+        /// <param name="confirm">false=通知框（仅确定，恒返回 true）；true=确认框（确定/取消）</param>
+        /// <returns>确认框返回用户是否点了确定；通知框恒为 true</returns>
+        public static bool OpenMessage(string content, string title = null, bool confirm = false)
+        {
+            InputDialogWindow dialog = new InputDialogWindow(content, null, title,
+                confirm ? InputDialogWindow.DialogButtons.OkCancel : InputDialogWindow.DialogButtons.Ok);
+            bool ret = dialog.ShowDialog() ?? false;
+            return confirm ? ret : true;
+        }
     }
 
     class MessageBox

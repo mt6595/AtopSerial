@@ -4,7 +4,7 @@ TDFV: Graph version info
     Response: "Vaa,bb,cc,dddd\r"
     [a] Tool version, 00~99
     [b] Maximum supported snatch data type, 01(Byte), 02(Word), 04(DWord)
-    [c] Maximum supported snatch channel count, 01~09
+    [c] Maximum supported snatch channel count, 01~10
     [d] Maximum sample points per snatch channel, 0001~9999
 
 TDEL: Get debug event list
@@ -120,27 +120,27 @@ TDPC: Configure snatch channel CH-x
     Response: "(ACK\r", "(NAK\r"
 
 TDPI: Configure trigger snatch (Immediate)
-    Example: "TDPI=aaa,bbb[,ccc,ddd]\r"
-    [a] Sample count, 001~999
-    [b] Sampling interval, 000~999
-    [c] Trigger code, 000~999, optional parameter, no functional effect
-    [d] Post-trigger delay length, 000~999, optional parameter, no functional effect
+    Example: "TDPI=aaaa,bbbb[,cccc,dddd]\r"
+    [a] Sample count, 0001~9999
+    [b] Sampling interval, 0000~9999
+    [c] Trigger code, 0000~9999, optional parameter, no functional effect
+    [d] Post-trigger delay length, 0000~9999, optional parameter, no functional effect
     Response: "(ACK\r", "(NAK\r"
 
 TDPF: Configure trigger snatch (Fault)
-    Example: "TDPF=aaa,bbb,ccc,ddd\r"
-    [a] Sample count, 001~999
-    [b] Sampling interval, 000~999
-    [c] Fault trigger code, 000~999
-    [d] Post-trigger delay length, 000~999
+    Example: "TDPF=aaaa,bbbb,cccc,dddd\r"
+    [a] Sample count, 0001~9999
+    [b] Sampling interval, 0000~9999
+    [c] Fault trigger code, 0000~9999
+    [d] Post-trigger delay length, 0000~9999
     Response: "(ACK\r", "(NAK\r"
 
 TDPE: Configure trigger snatch (Event)
-    Example: "TDPE=aaa,bbb,ccc,ddd\r"
-    [a] Sample count, 001~999
-    [b] Sampling interval, 000~999
-    [c] Event trigger code, 000~999
-    [d] Post-trigger delay length, 000~999
+    Example: "TDPE=aaaa,bbbb,cccc,dddd\r"
+    [a] Sample count, 0001~9999
+    [b] Sampling interval, 0000~9999
+    [c] Event trigger code, 0000~9999
+    [d] Post-trigger delay length, 000~9999
     Response: "(ACK\r", "(NAK\r"
 
 TDPO: Read plot data of all snatch channels at once
@@ -150,7 +150,7 @@ TDPO: Read plot data of all snatch channels at once
     [Data type] 04(DWord)
     [Sample length H] Upper 8 bits of sample length
     [Sample length L] Lower 8 bits of sample length
-    [Sample data] Total length = Data type × Sample length. Sample length is fixed to the maximum supported channel count.
+    [Sample data] Total length = Data type * Sample length. Sample length is fixed to the maximum supported channel count.
     [Checksum] Sum of frame header, data type, sample length H, sample length L and sample data, range 0000~FFFF
 
 TDPD: Read plot data of a single snatch channel
@@ -161,8 +161,12 @@ TDPD: Read plot data of a single snatch channel
     [Data type] 01(Byte), 02(Word), 04(DWord)
     [Sample length H] Upper 8 bits of sample length
     [Sample length L] Lower 8 bits of sample length
-    [Sample data] Aligned by data type. Total length = Data type × Sample length
+    [Sample data] Aligned by data type. Total length = Data type * Sample length
     [Checksum] Sum of frame header, data type, sample length H, sample length L and sample data, range 0000~FFFF
+
+About bit fields:
+    To access a bit field, append directly to the data source. For format, Address+[MSB:LSB].
+    Example:0x20002000[5:2]
 --]]
 
 --Serial port data reception handle, pushing messages to subscribers
@@ -172,7 +176,14 @@ end
 
 --Analyze graph snatch data frames(Vertical axis channel)
 function graphAnalysisVAxis (uartReceiveRaw, graphSampleLength, graphChannelPara)
-    local matchTable  = {"i1", "I1", "i2", "I2", "i4", "I4", "f"}
+    local endianMatchTable = {
+    [0x02] = {
+        [">"] = {"xi1", "xI1", "i2", "I2", nil, nil, nil},
+        ["<"] = {"i1x", "I1x", "i2", "I2", nil, nil, nil}},
+    [0x04] = {
+        [">"] = {"xxxi1", "xxxI1", "xxi2", "xxI2", "i4", "I4", "f"},
+        ["<"] = {"i1xxx", "I1xxx", "i2xx", "I2xx", "i4", "I4", "f"}}}
+
     local dataHead, dataUnit, dataNum, dataNextPos
     local dataMatch, dataChkSum, dataChkSumCal = "", 0, 0
     local plotData={}
@@ -182,22 +193,20 @@ function graphAnalysisVAxis (uartReceiveRaw, graphSampleLength, graphChannelPara
     dataNum, dataNextPos = string.unpack(">I2", uartReceiveRaw, dataNextPos)
     dataChkSum = string.unpack(">I2", uartReceiveRaw, #uartReceiveRaw - 1)
     for iTemp = 1, #uartReceiveRaw - 2 do dataChkSumCal = (dataChkSumCal + uartReceiveRaw:byte(iTemp)) & 0xffff end
-    
+
     if(#uartReceiveRaw < 6) then log.info("Snatch graph data frame error"); return nil;
     elseif dataHead ~= 0x01 then log.info("Snatch graph data frame error"); return nil;
+    elseif dataUnit ~= 0x02 and dataUnit ~= 0x04 then log.info("Snatch graph data type error"); return nil;
     elseif dataNum ~= graphSampleLength then log.info("Snatch graph data len error"); return nil;
     elseif dataChkSum ~= dataChkSumCal then log.info("Snatch graph data checksum error"); return nil;
-    elseif dataUnit ~= 0x04 then log.info("Snatch graph data type error"); return nil;
     else
         if graphSampleLength > #graphChannelPara then graphSampleLength = #graphChannelPara end
         for plotIndex = 1, graphSampleLength do
-            if matchTable[graphChannelPara[plotIndex].type] == "i1" or matchTable[graphChannelPara[plotIndex].type] == "I1" then
-                dataMatch = dataMatch.."xxx"..matchTable[graphChannelPara[plotIndex].type]
-            elseif matchTable[graphChannelPara[plotIndex].type] == "i2" or matchTable[graphChannelPara[plotIndex].type] == "I2" then
-                dataMatch = dataMatch.."xx"..matchTable[graphChannelPara[plotIndex].type]
-            else
-                dataMatch = dataMatch..matchTable[graphChannelPara[plotIndex].type]
+            if endianMatchTable[dataUnit][">"][graphChannelPara[plotIndex].type] == nil then
+                log.info("Snatch graph data type no match"); 
+                return nil;
             end
+            dataMatch = dataMatch..endianMatchTable[dataUnit][">"][graphChannelPara[plotIndex].type]
         end
     end
     plotData = {string.unpack(">"..dataMatch, uartReceiveRaw, dataNextPos)}
@@ -206,7 +215,14 @@ end
 
 --Analyze graph snatch data frames(Horizontal axis channel)
 function graphAnalysisHAxis (uartReceiveRaw, graphSampleLength, graphChannelXPara)
-    local matchTable  = {"i1", "I1", "i2", "I2", "i4", "I4", "f"}
+    local endianMatchTable = {
+    [0x02] = {
+        [">"] = {"xi1", "xI1", "i2", "I2", nil, nil, nil},
+        ["<"] = {"i1x", "I1x", "i2", "I2", nil, nil, nil}},
+    [0x04] = {
+        [">"] = {"xxxi1", "xxxI1", "xxi2", "xxI2", "i4", "I4", "f"},
+        ["<"] = {"i1xxx", "I1xxx", "i2xx", "I2xx", "i4", "I4", "f"}}}
+
     local dataHead, dataUnit, dataNum, dataNextPos
     local dataMatch, dataChkSum, dataChkSumCal = "", 0, 0
     local plotData={}
@@ -219,25 +235,15 @@ function graphAnalysisHAxis (uartReceiveRaw, graphSampleLength, graphChannelXPar
     
     if(#uartReceiveRaw < 6) then log.info("Snatch graph data frame error"); return nil;
     elseif dataHead ~= 0x01 then log.info("Snatch graph data frame error"); return nil;
+    elseif dataUnit ~= 0x02 and dataUnit ~= 0x04 then log.info("Snatch graph data type error"); return nil;
     elseif dataNum ~= graphSampleLength then log.info("Snatch graph data len error"); return nil;
     elseif dataChkSum ~= dataChkSumCal then log.info("Snatch graph data checksum error"); return nil;
-    elseif dataUnit == 0x02 then
-        if matchTable[graphChannelXPara.type] == "i1" or matchTable[graphChannelXPara.type] == "I1" then
-            dataMatch = "x"..matchTable[graphChannelXPara.type]
-        elseif matchTable[graphChannelXPara.type] == "i2" or matchTable[graphChannelXPara.type] == "I2" then
-            dataMatch = matchTable[graphChannelXPara.type]
-        else
-            log.info("Snatch graph data type error"); return nil;
+    else
+        if endianMatchTable[dataUnit][">"][graphChannelXPara.type] == nil then
+            log.info("Snatch graph data type no match"); 
+            return nil;
         end
-    elseif dataUnit == 0x04 then
-        if matchTable[graphChannelXPara.type] == "i1" or matchTable[graphChannelXPara.type] == "I1"  then
-            dataMatch = "xxx"..matchTable[graphChannelXPara.type]
-        elseif matchTable[graphChannelXPara.type] == "i2" or matchTable[graphChannelXPara.type] == "I2" then
-            dataMatch = "xx"..matchTable[graphChannelXPara.type]
-        else
-            dataMatch = matchTable[graphChannelXPara.type]
-        end
-    else log.info("Snatch graph data type error"); return nil;
+        dataMatch = endianMatchTable[dataUnit][">"][graphChannelXPara.type]
     end
     plotData = {string.unpack(">"..string.rep(dataMatch, graphSampleLength), uartReceiveRaw, dataNextPos)}
     return plotData
@@ -286,25 +292,27 @@ function commandSend(sendData, expectData, timeOut)
             if string.find(revData, expectData) ~= nil then
                 return revData
             end
-        	sys.wait(500)
+            sys.wait(500)
         else
             log.info("Command wait timeout, try again...")
         end
     end
 end
 
+--Information Window
+function assertMsg(cond, msg)
+    if cond then
+        apiMessageBox(msg, "Grpah Lua Script Info")
+        error(msg)
+    end
+end
+
 --Main Function
 sys.taskInit(function ()
-    local graphInfoStruct
-    local graphInfoApiVersion
-    local graphInfoMaxUnitSize
-    local graphInfoMaxSnatchPlot
-    local graphInfoMaxSnatchPoint
-    local graphDataSizeTable = {1, 1, 2, 2, 4, 4, 4}
-    
     local graphSnatchPara = apiGraphSnatchPara()
     local graphChannelPara =  apiGraphChannelPara()
-    assert(#graphChannelPara > 0, "The script tool is abnormal")
+
+    assertMsg(#graphChannelPara == 0, "The script tool is abnormal")
     ---------------------------------------------------------------------------------
     
     --Convert char-type parameters to numeric values
@@ -326,30 +334,46 @@ sys.taskInit(function ()
         if graphChannelPara[plotIndex].show == "True" then
             break
         end
-        assert(plotIndex < #graphChannelPara, "No channel is selected")
+        assertMsg(plotIndex == #graphChannelPara, "No channel is selected")
     end
     
     for plotIndex = 1, #graphChannelPara do
+        graphChannelPara[plotIndex].BitFieldMask = 0xFFFFFFFF
+        graphChannelPara[plotIndex].BitFieldOffset = 0
         if graphChannelPara[plotIndex].show == "True" then
-            graphChannelPara[plotIndex].dataSour = graphChannelPara[plotIndex].dataSour:gsub("[\x20\t\n\r\v\f\xA0           ]", "")
+            local bitFieldMSB, bitFieldLSB = graphChannelPara[plotIndex].dataSour:match("%[(%d+):(%d+)%]$")
+            bitFieldMSB = tonumber(bitFieldMSB)
+            bitFieldLSB = tonumber(bitFieldLSB)
+            if bitFieldMSB and bitFieldLSB then
+                
+                assertMsg(bitFieldMSB < 0 or bitFieldLSB < 0, "Invalid data source: Channel-"..plotIndex)
+                assertMsg(bitFieldMSB > 31 or bitFieldLSB > 31, "Invalid data source: Channel-"..plotIndex)
+                assertMsg(bitFieldMSB < bitFieldLSB, "Invalid data source: Channel-"..plotIndex)
+                graphChannelPara[plotIndex].BitFieldMask = 0xFFFFFFFF >> (31 + bitFieldLSB - bitFieldMSB)
+                graphChannelPara[plotIndex].BitFieldOffset = bitFieldLSB
+            end
+            
+            graphChannelPara[plotIndex].dataSour = graphChannelPara[plotIndex].dataSour:gsub("%[%d+:%d+%]$", "")
+            graphChannelPara[plotIndex].dataSour = graphChannelPara[plotIndex].dataSour:gsub("[\x20\t\n\r\v\f\xA0        ?  ]", "")
             graphChannelPara[plotIndex].dataSour = graphChannelPara[plotIndex].dataSour:gsub("0X", "0x")
-            assert(#graphChannelPara[plotIndex].dataSour ~= 0, "Invalid data source")
-            assert(#graphChannelPara[plotIndex].dataSour <= 10, "Invalid data source")
+            assertMsg(#graphChannelPara[plotIndex].dataSour == 0, "Invalid data source: Channel-"..plotIndex)
+            assertMsg(#graphChannelPara[plotIndex].dataSour > 10, "Invalid data source: Channel-"..plotIndex)
             if graphChannelPara[plotIndex].dataSour:sub(1,2) == "0x" then
-                assert(tonumber(graphChannelPara[plotIndex].dataSour) ~= nil, "Invalid data source")
+                assertMsg(tonumber(graphChannelPara[plotIndex].dataSour) == nil, "Invalid data source: Channel-"..plotIndex)
                 graphChannelPara[plotIndex].dataSour = string.format("0x%08x", graphChannelPara[plotIndex].dataSour)
             else
-                assert(tonumber(graphChannelPara[plotIndex].dataSour) ~= nil, "Invalid data source")
+                assertMsg(tonumber(graphChannelPara[plotIndex].dataSour) == nil, "Invalid data source: Channel-"..plotIndex)
                 graphChannelPara[plotIndex].dataSour = string.format("%d", graphChannelPara[plotIndex].dataSour)
             end
         end
     end
     
-    assert(graphSnatchPara.SampleLength > 0, "Sample Length parameter error")
-    assert(graphSnatchPara.SampleMode <= 3, "Sample Mode parameter error")
-    assert(graphSnatchPara.TriggerPara <= 999, "Trigger Para parameter error")
-    assert(graphSnatchPara.TriggerLag <= 999, "Trigger Lag parameter error")
-    assert(graphSnatchPara.SampleInterval <= 999, "Sample Interval parameter error")
+    assertMsg(graphSnatchPara.SampleLength == 0, "Sample Length parameter error")
+    assertMsg(graphSnatchPara.SampleMode > 3, "Sample Mode parameter error")
+    assertMsg(graphSnatchPara.SampleLength > 9999, "Sample Length parameter error")
+    assertMsg(graphSnatchPara.SampleInterval > 9999, "Sample Interval parameter error")
+    assertMsg(graphSnatchPara.TriggerPara > 9999, "Trigger Para parameter error")
+    assertMsg(graphSnatchPara.TriggerLag > 9999, "Trigger Lag parameter error")
     
     for plotIndex = 1, #graphChannelPara do
         apiPlotConfig({ PlotIndex = tostring(plotIndex - 1),
@@ -363,21 +387,27 @@ sys.taskInit(function ()
     ---------------------------------------------------------------------------------
     
     --Get the API information of the device
-    graphInfoStruct = commandSend("TDFV\r", "^V%d+,%d+,%d+,%d+\r", 1000)
-    graphInfoStruct = graphInfoStruct:split(",")
-    graphInfoVersion = graphInfoStruct[1]
-    graphInfoMaxUnitSize = tonumber(graphInfoStruct[2])
-    graphInfoMaxSnatchPlot = tonumber(graphInfoStruct[3])
-    graphInfoMaxSnatchPoint = tonumber(graphInfoStruct[4])
+    local graphInfoStruct = commandSend("TDFV\r", "^V%d+,%d+,%d+,%d+\r", 1000):split(",")
+    local graphInfoVersion = graphInfoStruct[1]
+    local graphInfoMaxUnitSize = tonumber(graphInfoStruct[2])
+    local graphInfoMaxSnatchPlot = tonumber(graphInfoStruct[3])
+    local graphInfoMaxSnatchPoint = tonumber(graphInfoStruct[4])
+    local graphMaxSnatchPlot = math.min(#graphChannelPara, graphInfoMaxSnatchPlot)
+    local graphUnitSizeTable = {1, 1, 2, 2, 4, 4, 4} --The byte width of the dropdown box for data types
     log.info("Snatch graph version:"..graphInfoVersion)
     log.info("Snatch graph max unit:"..graphInfoMaxUnitSize)
     log.info("Snatch graph max plot:"..graphInfoMaxSnatchPlot)
     log.info("Snatch graph max point:"..graphInfoMaxSnatchPoint)
-    assert(graphInfoVersion == "V10", "Device version does not match")
-    assert(graphInfoMaxSnatchPoint >= graphSnatchPara.SampleLength, "Sample Length parameter error")
+    assertMsg(graphInfoVersion ~= "V10", "Device version does not match")
+    assertMsg(graphInfoMaxSnatchPoint < graphSnatchPara.SampleLength, "Sample Length parameter error")
     for plotIndex = 1, #graphChannelPara do
         if graphChannelPara[plotIndex].show == "True" then
-            assert(graphInfoMaxUnitSize >= graphDataSizeTable[graphChannelPara[plotIndex].type], "Data type not supported")
+            assertMsg(graphInfoMaxUnitSize < graphUnitSizeTable[graphChannelPara[plotIndex].type], "Data type not supported: Channel-"..plotIndex)
+            --Convert the bit field to unsigned interpretation
+            if graphChannelPara[plotIndex].BitFieldMask ~= 0xFFFFFFFF or graphChannelPara[plotIndex].BitFieldOffset ~= 0 then
+                assertMsg(graphChannelPara[plotIndex].type == 7, "Bit-fields of float type are not available: Channel-"..plotIndex)
+                graphChannelPara[plotIndex].type = (graphChannelPara[plotIndex].type + 1) & 0x06
+            end
         end
     end
     
@@ -386,7 +416,7 @@ sys.taskInit(function ()
     --Configure the snatch channel
     for plotIndex = 1, #graphChannelPara do
         if graphChannelPara[plotIndex].show == "True" then
-            commandSend("TDPC"..(plotIndex-1).."="..string.format("%02d", graphDataSizeTable[graphChannelPara[plotIndex].type])..','..
+            commandSend("TDPC"..(plotIndex-1).."="..string.format("%02d", graphUnitSizeTable[graphChannelPara[plotIndex].type])..','..
                         graphChannelPara[plotIndex].dataSour..'\r', "ACK\r", 500)
             sys.wait(100)
         end
@@ -398,8 +428,8 @@ sys.taskInit(function ()
     if graphSnatchPara.SampleMode == 0 then
         log.info("Send fast sample parameter")
         commandSend("TDPI="..
-                    string.format("%03d", graphSnatchPara.SampleLength)..","..
-                    string.format("%03d", graphSnatchPara.SampleInterval)..'\r', 
+                    string.format("%04d", graphSnatchPara.SampleLength)..","..
+                    string.format("%04d", graphSnatchPara.SampleInterval)..'\r', 
                     "ACK\r", 2000)
         log.info("Wait sampling...")
     
@@ -409,32 +439,30 @@ sys.taskInit(function ()
     elseif graphSnatchPara.SampleMode == 1 then
         log.info("Send fault trigger parameter")
         commandSend("TDPF="..
-                    string.format("%03d", graphSnatchPara.SampleLength)..","..
-                    string.format("%03d", graphSnatchPara.SampleInterval)..","..
-                    string.format("%03d", graphSnatchPara.TriggerPara)..","..
-                    string.format("%03d", graphSnatchPara.TriggerLag)..'\r', 
+                    string.format("%04d", graphSnatchPara.SampleLength)..","..
+                    string.format("%04d", graphSnatchPara.SampleInterval)..","..
+                    string.format("%04d", graphSnatchPara.TriggerPara)..","..
+                    string.format("%04d", graphSnatchPara.TriggerLag)..'\r', 
                     "ACK\r", 2000)
         log.info("Wait trigger...")
     
     ---------------------------------------------------------------------------------
-        
+    
     --Event Trigger Mode
     elseif graphSnatchPara.SampleMode == 2 then
         log.info("Send event trigger parameter")
         commandSend("TDPE="..
-                    string.format("%03d", graphSnatchPara.SampleLength)..","..
-                    string.format("%03d", graphSnatchPara.SampleInterval)..","..
-                    string.format("%03d", graphSnatchPara.TriggerPara)..","..
-                    string.format("%03d", graphSnatchPara.TriggerLag)..'\r', 
+                    string.format("%04d", graphSnatchPara.SampleLength)..","..
+                    string.format("%04d", graphSnatchPara.SampleInterval)..","..
+                    string.format("%04d", graphSnatchPara.TriggerPara)..","..
+                    string.format("%04d", graphSnatchPara.TriggerLag)..'\r', 
                     "ACK\r", 2000)
         log.info("Wait trigger...")
     
     ---------------------------------------------------------------------------------
         
-    --Scatter Trigger Sample Mode
+    --Scatter Sample Mode
     elseif graphSnatchPara.SampleMode == 3 then
-        local graphChannelNum = #graphChannelPara
-        if graphChannelNum > graphInfoMaxSnatchPlot then graphChannelNum = graphInfoMaxSnatchPlot end
         while true do
             apiSend("uart","TDPO\r")
             local uartReceiveRaw = graphRequest()
@@ -445,12 +473,12 @@ sys.taskInit(function ()
                 if plotData == nil then 
                     log.info("Snatch analysis error")
                 end
-                for plotIndex = 1, graphChannelNum do
-                    if graphChannelPara[plotIndex].show == "True" then
-                        apiPlotAddPoint(plotIndex - 1, plotData[plotIndex])
-                    else
-                        apiPlotAddPoint(plotIndex - 1, 0)
+                for plotIndex = 1, graphMaxSnatchPlot do
+                    if graphChannelPara[plotIndex].BitFieldMask ~= 0xFFFFFFFF or graphChannelPara[plotIndex].BitFieldOffset ~= 0 then
+                        plotData[plotIndex] = plotData[plotIndex] >> graphChannelPara[plotIndex].BitFieldOffset
+                        plotData[plotIndex] = plotData[plotIndex] & graphChannelPara[plotIndex].BitFieldMask
                     end
+                    apiPlotAddPoint(plotIndex - 1, graphChannelPara[plotIndex].show == "True" and plotData[plotIndex] or 0)
                 end
             end
             sys.wait((graphSnatchPara.SampleInterval * 10) + 1)
@@ -469,14 +497,20 @@ sys.taskInit(function ()
             local uartReceiveRaw = graphRequest()
             if uartReceiveRaw == nil then 
                 log.info("Snatch graph fail")
+                apiMessageBox("Snatch graph fail, Please try again.", "Grpah Lua Script Info")
                 sys.waitUntil("LuaEndExecution")
             end
             local plotData = graphAnalysisHAxis (uartReceiveRaw, graphSnatchPara.SampleLength, graphChannelPara[plotIndex])
             if plotData == nil then 
                 log.info("Snatch graph fail")
+                apiMessageBox("Snatch graph fail, Please try again.", "Grpah Lua Script Info")
                 sys.waitUntil("LuaEndExecution")
             end
             for plotDataIndex = 1, graphSnatchPara.SampleLength do
+                if graphChannelPara[plotIndex].BitFieldMask ~= 0xFFFFFFFF or graphChannelPara[plotIndex].BitFieldOffset ~= 0 then
+                    plotData[plotDataIndex] = plotData[plotDataIndex] >> graphChannelPara[plotIndex].BitFieldOffset
+                    plotData[plotDataIndex] = plotData[plotDataIndex] & graphChannelPara[plotIndex].BitFieldMask
+                end
                 apiPlotAddPoint(plotIndex - 1, plotData[plotDataIndex])
             end
             sys.wait(100)
@@ -485,7 +519,9 @@ sys.taskInit(function ()
     
     ---------------------------------------------------------------------------------
     
+    apiGraphToolRecord()
     log.info("Snatch graph finish")
+    --apiMessageBox("Snatch graph finish!", "Grpah Lua Script Info")
     
     ---------------------------------------------------------------------------------
 end)

@@ -148,6 +148,7 @@
     <system:String x:Key="GraphTheme">Tema değiştir</system:String>
     <system:String x:Key="GraphDataExport">Verileri dışa aktar</system:String>
     <system:String x:Key="GraphDataImport">Verileri içe aktar</system:String>
+    <system:String x:Key="GraphImportConfigConfirm">Bu CSV, grafik aracı yapılandırması içeriyor. İçe aktarılsın mı? </system:String>
     <system:String x:Key="ShowSymbol">Görünmez karakterleri değiştir</system:String>
     <system:String x:Key="ShowSymbolTooltip">Yalnızca UTF8 desteklenir</system:String>
     <system:String x:Key="AutoViewSw">Görünümü otomatik değiştir</system:String>

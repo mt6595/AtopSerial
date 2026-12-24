@@ -821,7 +821,7 @@
                             <RowDefinition  Height="*" />
                             <RowDefinition  Height="Auto" />
                         </Grid.RowDefinitions>
-                        <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
+                        <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
                             <Grid>
                                 <Grid.RowDefinitions>
                                     <RowDefinition  Height="20" />
@@ -867,6 +867,19 @@
 									        Name="toSnatchGraphList"
 									        VirtualizingPanel.IsVirtualizing="True"
 									        VirtualizingPanel.VirtualizationMode="Recycling">
+                                            <ItemsControl.Resources>
+                                                <!--  文本被截断时，鼠标悬停以 ToolTip 显示完整内容  -->
+                                                <!--  BasedOn 隐式 TextBox 样式，继承 HandyControl 主题外观  -->
+                                                <Style x:Key="FullTextToolTipTextBox" TargetType="TextBox"
+                                                       BasedOn="{StaticResource {x:Type TextBox}}">
+                                                    <Setter Property="ToolTip" Value="{Binding Text, RelativeSource={RelativeSource Self}}" />
+                                                    <Style.Triggers>
+                                                        <Trigger Property="Text" Value="">
+                                                            <Setter Property="ToolTip" Value="{x:Null}" />
+                                                        </Trigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </ItemsControl.Resources>
                                             <ItemsControl.ItemTemplate>
                                                 <DataTemplate>
                                                     <Grid 
@@ -895,13 +908,14 @@
                                                         <TextBox
 													        Grid.Column="1"
                                                             Margin="0,0,2,0"
-                                                            MaxLength="25"
+                                                            MaxLength="100"
 													        HorizontalAlignment="Stretch"
+													        Style="{StaticResource FullTextToolTipTextBox}"
 													        Text="{Binding description, UpdateSourceTrigger=PropertyChanged}" />
                                                         <TextBox
 													        Grid.Column="2"
                                                             Margin="0,0,2,0"
-                                                            MaxLength="20"
+                                                            MaxLength="100"
 													        HorizontalAlignment="Stretch"
 													        Text="{Binding dataSour, UpdateSourceTrigger=PropertyChanged}" />
                                                         <ComboBox 
